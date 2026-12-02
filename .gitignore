@@ -1,0 +1,32 @@
+
+# Maven
+target/
+*.jar
+*.war
+
+# Java
+*.class
+hs_err_pid*
+
+# IDE
+.idea/
+.vscode/
+*.iml
+.project
+.classpath
+.settings/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Logs
+*.log
+logs/
+
+# Operating system
+.DS_Store
+Thumbs.db

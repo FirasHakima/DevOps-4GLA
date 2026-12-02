@@ -1,0 +1,363 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Task Management</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            padding: 30px;
+            font-family: Arial, sans-serif;
+            background: #f4f6f9;
+            color: #263238;
+        }
+
+        .container {
+            max-width: 950px;
+            margin: auto;
+        }
+
+        h1 {
+            text-align: center;
+            color: #1e3a5f;
+        }
+
+        .panel {
+            background: white;
+            padding: 24px;
+            margin-bottom: 25px;
+            border-radius: 10px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+        }
+
+        input, textarea, select {
+            width: 100%;
+            padding: 11px;
+            margin-top: 7px;
+            margin-bottom: 15px;
+            border: 1px solid #ccd3dc;
+            border-radius: 5px;
+        }
+
+        textarea {
+            resize: vertical;
+        }
+
+        button {
+            padding: 10px 15px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            color: white;
+        }
+
+        .primary {
+            background: #2563eb;
+        }
+
+        .danger {
+            background: #dc2626;
+        }
+
+        .task {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 15px;
+            padding: 15px 0;
+            border-bottom: 1px solid #e5e7eb;
+        }
+
+        .task-info {
+            flex: 1;
+        }
+
+        .task-title {
+            font-weight: bold;
+            display: block;
+            margin-bottom: 5px;
+        }
+
+        .task-description {
+            color: #64748b;
+            font-size: 14px;
+        }
+
+        .task-actions {
+            min-width: 160px;
+        }
+
+        .task-actions select {
+            margin-bottom: 5px;
+        }
+
+        .error {
+            color: #dc2626;
+            margin-top: 10px;
+        }
+
+        .success {
+            color: #15803d;
+            margin-top: 10px;
+        }
+
+        .empty {
+            color: #64748b;
+            text-align: center;
+            padding: 20px;
+        }
+
+        @media (max-width: 650px) {
+            body {
+                padding: 12px;
+            }
+
+            .task {
+                align-items: stretch;
+                flex-direction: column;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <h1>Task Management</h1>
+
+    <section class="panel">
+        <h2>Create a New Task</h2>
+
+        <form id="task-form">
+
+            <label for="title">Task Title</label>
+            <input
+                type="text"
+                id="title"
+                maxlength="100"
+                required
+                placeholder="Enter task title">
+
+            <label for="description">Description</label>
+            <textarea
+                id="description"
+                maxlength="500"
+                rows="3"
+                placeholder="Enter task description"></textarea>
+
+            <label for="priority">Priority</label>
+            <select id="priority">
+                <option value="LOW">Low</option>
+                <option value="MEDIUM" selected>Medium</option>
+                <option value="HIGH">High</option>
+            </select>
+
+            <button type="submit" class="primary">
+                Create Task
+            </button>
+
+        </form>
+
+        <p id="message" role="status" aria-live="polite"></p>
+    </section>
+
+    <section class="panel">
+
+        <h2>Task List</h2>
+
+        <div id="task-list" aria-live="polite">
+            <p class="empty">Loading tasks...</p>
+        </div>
+
+    </section>
+
+</div>
+
+<script>
+    const API_URL = "/api/tasks";
+
+    const form = document.getElementById("task-form");
+    const taskList = document.getElementById("task-list");
+    const message = document.getElementById("message");
+
+    function showMessage(text, isError = false) {
+        message.textContent = text;
+        message.className = isError ? "error" : "success";
+    }
+
+    async function loadTasks() {
+
+        try {
+            const response = await fetch(API_URL);
+
+            if (!response.ok) {
+                throw new Error("Unable to load tasks");
+            }
+
+            const tasks = await response.json();
+
+            taskList.replaceChildren();
+
+            if (tasks.length === 0) {
+                const empty = document.createElement("p");
+                empty.className = "empty";
+                empty.textContent = "No tasks available.";
+                taskList.appendChild(empty);
+                return;
+            }
+
+            tasks.forEach(task => {
+
+                const item = document.createElement("div");
+                item.className = "task";
+                item.dataset.testid = "task-item";
+
+                const info = document.createElement("div");
+                info.className = "task-info";
+
+                const title = document.createElement("span");
+                title.className = "task-title";
+                title.textContent = task.title;
+
+                const description = document.createElement("span");
+                description.className = "task-description";
+                description.textContent =
+                    task.description || "No description";
+
+                const details = document.createElement("p");
+                details.textContent =
+                    "Priority: " + task.priority;
+
+                info.append(title, description, details);
+
+                const actions = document.createElement("div");
+                actions.className = "task-actions";
+
+                const status = document.createElement("select");
+                status.setAttribute("aria-label", "Task status");
+
+                ["TODO", "IN_PROGRESS", "DONE"].forEach(value => {
+                    const option = document.createElement("option");
+                    option.value = value;
+                    option.textContent = value;
+                    option.selected = value === task.status;
+                    status.appendChild(option);
+                });
+
+                status.addEventListener("change", async () => {
+                    await updateStatus(task.id, status.value);
+                });
+
+                const deleteButton = document.createElement("button");
+                deleteButton.className = "danger";
+                deleteButton.textContent = "Delete";
+
+                deleteButton.addEventListener("click", async () => {
+                    await deleteTask(task.id);
+                });
+
+                actions.append(status, deleteButton);
+                item.append(info, actions);
+                taskList.appendChild(item);
+            });
+
+        } catch (error) {
+            showMessage(error.message, true);
+        }
+    }
+
+    async function updateStatus(id, status) {
+
+        try {
+            const response = await fetch(
+                API_URL + "/" + id + "/status",
+                {
+                    method: "PATCH",
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify({ status })
+                }
+            );
+
+            if (!response.ok) {
+                throw new Error("Unable to update task status");
+            }
+
+            showMessage("Task status updated successfully.");
+            await loadTasks();
+
+        } catch (error) {
+            showMessage(error.message, true);
+        }
+    }
+
+    async function deleteTask(id) {
+
+        try {
+            const response = await fetch(API_URL + "/" + id, {
+                method: "DELETE"
+            });
+
+            if (!response.ok) {
+                throw new Error("Unable to delete task");
+            }
+
+            showMessage("Task deleted successfully.");
+            await loadTasks();
+
+        } catch (error) {
+            showMessage(error.message, true);
+        }
+    }
+
+    form.addEventListener("submit", async event => {
+
+        event.preventDefault();
+
+        const task = {
+            title: document.getElementById("title").value.trim(),
+            description: document.getElementById("description").value.trim(),
+            priority: document.getElementById("priority").value
+        };
+
+        try {
+            const response = await fetch(API_URL, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify(task)
+            });
+
+            if (!response.ok) {
+                const error = await response.json();
+                throw new Error(error.detail || "Task creation failed");
+            }
+
+            form.reset();
+            document.getElementById("priority").value = "MEDIUM";
+
+            showMessage("Task created successfully.");
+
+            await loadTasks();
+
+        } catch (error) {
+            showMessage(error.message, true);
+        }
+    });
+
+    loadTasks();
+</script>
+
+</body>
+</html>

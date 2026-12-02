@@ -1,0 +1,124 @@
+
+services:
+
+  # =================================
+  # SERVICE 1 : POSTGRESQL
+  # =================================
+
+  database:
+    image: postgres:16-alpine
+    container_name: task-database
+
+    ports:
+      - "5432:5432"
+
+    environment:
+      POSTGRES_DB: tasksdb
+      POSTGRES_USER: taskuser
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-taskpass}
+
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U taskuser -d tasksdb"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+    networks:
+      - tp-network
+
+
+  # =================================
+  # SERVICE 2 : PGADMIN
+  # =================================
+
+  pgadmin:
+    image: dpage/pgadmin4
+    container_name: task-pgadmin
+
+    ports:
+      - "5050:80"
+
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@example.com
+      PGADMIN_DEFAULT_PASSWORD: "${PGADMIN_DEFAULT_PASSWORD:-AdminTP2026!}"
+
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+
+    depends_on:
+      database:
+        condition: service_healthy
+
+    networks:
+      - tp-network
+
+
+  # =================================
+  # SERVICE 3 : SPRING BOOT
+  # =================================
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+
+    image: task-management:${IMAGE_TAG:-local}
+
+    container_name: task-app
+
+    ports:
+      - "8082:8080"
+
+    environment:
+      DB_URL: jdbc:postgresql://database:5432/tasksdb
+      DB_USERNAME: taskuser
+      DB_PASSWORD: ${DB_PASSWORD:-taskpass}
+
+    depends_on:
+      database:
+        condition: service_healthy
+
+    networks:
+      - tp-network
+
+
+  # =================================
+  # SERVICE 4 : SELENIUM
+  # =================================
+
+  selenium:
+    image: selenium/standalone-chrome:4.38.0
+
+    container_name: task-selenium
+
+    ports:
+      - "4444:4444"
+
+    shm_size: 2gb
+
+    networks:
+      - tp-network
+
+
+# =================================
+# VOLUMES
+# =================================
+
+volumes:
+  postgres_data:
+
+  pgadmin_data:
+    name: pgadmin_data
+
+
+# =================================
+# NETWORK
+# =================================
+
+networks:
+  tp-network:
+    name: tp-network
+    driver: bridge

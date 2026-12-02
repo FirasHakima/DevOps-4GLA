@@ -1,0 +1,43 @@
+services:
+  database:
+    image: postgres:16-alpine
+    container_name: task-test-database
+    environment:
+      POSTGRES_DB: tasksdb
+      POSTGRES_USER: taskuser
+      POSTGRES_PASSWORD: taskpass
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U taskuser -d tasksdb"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks:
+      - ci-network
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: task-management:test
+    container_name: task-app
+    environment:
+      DB_URL: jdbc:postgresql://task-test-database:5432/tasksdb
+      DB_USERNAME: taskuser
+      DB_PASSWORD: taskpass
+    depends_on:
+      database:
+        condition: service_healthy
+    networks:
+      - ci-network
+
+  selenium:
+    image: selenium/standalone-chrome:4.38.0
+    container_name: task-selenium
+    shm_size: 2gb
+    networks:
+      - ci-network
+
+networks:
+  ci-network:
+    external: true
+    name: ci-network

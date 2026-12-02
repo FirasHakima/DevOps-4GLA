@@ -1,0 +1,80 @@
+
+services:
+
+  # =========================================
+  # JENKINS CONTROLLER
+  # =========================================
+
+  jenkins-controller:
+    image: jenkins/jenkins:lts-jdk25
+    container_name: jenkins-controller
+    restart: unless-stopped
+
+    ports:
+      - "8081:8080"
+
+    volumes:
+      - jenkins_home:/var/jenkins_home
+
+    networks:
+      - jenkins-network
+
+
+  # =========================================
+  # JENKINS AGENT JAVA / MAVEN
+  # =========================================
+
+  agent-java:
+    profiles:
+      - agents
+
+    build:
+      context: ./agent-java
+      dockerfile: Dockerfile
+
+    image: jenkins-agent-java:local
+    container_name: jenkins-agent-java
+    restart: unless-stopped
+
+    environment:
+      JENKINS_URL: http://jenkins-controller:8080/
+      JENKINS_AGENT_NAME: agent-java
+      JENKINS_SECRET: ${AGENT_JAVA_SECRET:-}
+      JENKINS_WEB_SOCKET: "true"
+      JENKINS_AGENT_WORKDIR: /home/jenkins/agent
+
+    depends_on:
+      - jenkins-controller
+
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - jenkins_agent_workspace:/home/jenkins/agent
+
+    networks:
+      - jenkins-network
+      - ci-network
+
+
+# =========================================
+# VOLUMES
+# =========================================
+
+volumes:
+  jenkins_home:
+    name: jenkins_home
+  jenkins_agent_workspace:
+
+
+# =========================================
+# NETWORKS
+# =========================================
+
+networks:
+
+  jenkins-network:
+    name: jenkins-network
+    driver: bridge
+
+  ci-network:
+    external: true
+    name: ci-network

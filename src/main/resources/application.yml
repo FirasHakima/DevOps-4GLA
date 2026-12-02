@@ -1,0 +1,41 @@
+
+server:
+  port: 8080
+
+spring:
+  application:
+    name: task-management
+
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/tasksdb}
+    username: ${DB_USERNAME:taskuser}
+    password: ${DB_PASSWORD:taskpass}
+    driver-class-name: org.postgresql.Driver
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: false
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: true
+
+  thymeleaf:
+    cache: false
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+  endpoint:
+    health:
+      show-details: never
+
+info:
+  app:
+    name: Task Management
+    version: 1.0.0
+    description: Task Management application for CI/CD training

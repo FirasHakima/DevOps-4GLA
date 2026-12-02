@@ -1,0 +1,47 @@
+services:
+  database:
+    image: postgres:16-alpine
+    container_name: task-database
+    restart: unless-stopped
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_DB: tasksdb
+      POSTGRES_USER: taskuser
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-taskpass}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U taskuser -d tasksdb"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+    networks:
+      - ci-network
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: ${DOCKERHUB_REPO:-task-management}:${IMAGE_TAG:-latest}
+    container_name: task-app
+    restart: unless-stopped
+    ports:
+      - "8082:8080"
+    environment:
+      DB_URL: jdbc:postgresql://task-database:5432/tasksdb
+      DB_USERNAME: taskuser
+      DB_PASSWORD: ${DB_PASSWORD:-taskpass}
+    depends_on:
+      database:
+        condition: service_healthy
+    networks:
+      - ci-network
+
+volumes:
+  postgres_data:
+
+networks:
+  ci-network:
+    external: true
+    name: ci-network
