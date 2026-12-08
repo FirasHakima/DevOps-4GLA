@@ -1,0 +1,832 @@
+TP 4 :  Construction d’un Pipeline CI/CD 
+avec Jenkins -- cas d’une application Java 
+
+1  Contexte et objectifs du TP  
+
+1.1  Contexte  
+Une entreprise développe une application Java. Plusieurs développeurs travaillent simultanément 
+sur le projet et contribuent à son évolution. 
+
+L'entreprise souhaite automatiser le processus de validation du code et de livraison  
+
+Le travail consiste à concevoir et mettre en œuvre une chaîne CI/CD avec Jenkins Pipeline.  
+
+On commencera par la préparation d’une application Java. Ceci nous permettra de tester les notions 
+fondamentales : compilation, Bytecode, JVM, dépendances, outils de build, packaging, test et création 
+d’image Docker. 
+
+1.2  Objectifs pédagogiques  
+
+A la fin du TP, l’étudiant devra être capable de :  
+
+✓  Compiler et construire(build) une application Java avec Maven 
+
+✓  Automatiser les tests unitaires, les tests d'intégration, les tests API REST et les tests 
+
+fonctionnels avec JUnit  
+
+✓  Concevoir et implémenter un pipeline CI/CD avec Jenkins Pipeline  
+
+✓  Configurer l’intégration entre GitHub et Jenkins à l’aide de Webhooks  
+
+✓  Gérer deux événements distincts : Push et Pull Request (PR).  
+
+✓  Comprendre le fonctionnement des pipelines multibranches (Multibranch Pipeline). 
+
+✓  Contrôler la qualité du code avec SonarQube 
+
+✓  Détecter les secrets exposés dans le dépôt avec Gitleaks 
+
+✓  Analyser les dépendances et les images Docker avec Trivy. 
+
+✓  Réaliser des tests de sécurité dynamique avec OWASP ZAP. 
+
+✓  Construire et publier des images Docker. 
+
+✓  Déployer automatiquement une application à l'aide de Docker Compose. 
+
+✓  Mettre en place des conditions de validation et des mécanismes de blocage du 
+
+déploiement. 
+
+Sonia MILI  
+
+Page 1 
+
+ 
+ 
+2  Architecture développée  
+
+Push /  Pull Request  
+
+Le Controller ne réalisera pas les 
+build et les tests.  
+
+➔L’exécution est assuré par l'Agent 
+Jenkins  
+
+Le Scénario à implémenter est le suivant :  
+
+1.  Un développeur modifie le code Java. 
+
+2.  Il pousse ses modifications sur une branche GitHub ou crée une Pull Request vers main. 
+
+3.  GitHub envoie un événement à Jenkins via un Webhook. 
+
+4.  Jenkins identifie la branche ou la Pull Request concernée. 
+
+5.  Jenkins récupère le code et démarre le pipeline défini dans Jenkinsfile. 
+
+6.  Le pipeline compile l'application et exécute les différents niveaux de tests. 
+
+7.  Les outils d'analyse de qualité et de sécurité interviennent. 
+
+8.  Si les contrôles sont satisfaisants, Jenkins construit une image Docker. 
+
+Sonia MILI  
+
+Page 2 
+
+ 
+         
+ 
+ 
+ 
+ 
+   
+ 
+ 
+9.  L'image est analysée avec Trivy. 
+
+10. L'image validée est publiée dans un registre Docker. 
+
+11. Si les conditions de livraison sont satisfaites, l'application est déployée. 
+
+12. OWASP ZAP réalise une analyse dynamique de l'application déployée. 
+
+3  Mise en place d’une application Java  
+
+On vous fournit une application Java basée sur Spring Boot, avec une API REST et une interface 
+Web. 
+
+Ouvrir le projet task-management dans VS code. Le projet est organisé en quatre parties : 
+
+1.  Le code source de l'application Java. 
+
+2.  Les fichiers de tests. 
+
+3.  Les fichiers de configuration de construction (build) et de déploiement. 
+
+4.  Les fichiers liés à Jenkins et à la sécurité. 
+
+✓  Les fichiers de l'application Java se trouvent principalement dans :  
+
+   src/main/java/tn/isitcom/devops/ 
+
+✓  Les fichiers de tests se trouvent dans   src/test/java/tn/isitcom/devops/ 
+
+on a organisé les tests en trois catégories. 
+
+Fichier 
+
+Type de test 
+
+unit/TaskServiceTest.java 
+
+Test unitaire 
+
+integration/TaskApiIT.java 
+
+Test d'intégration 
+
+integration/TaskRepositoryIT.java 
+
+Test d'intégration 
+
+functional/TaskUiE2E.java 
+
+Test fonctionnel E2E 
+
+✓  Les fichiers de construction et de déploiement 
+
+Fichier 
+
+pom.xml 
+
+Rôle 
+
+Fichier de configuration Maven : dépendances, plugins, 
+compilation, tests et packaging 
+
+Dockerfile 
+
+Décrit comment construire l'image Docker de notre application 
+
+compose.test.yaml 
+
+Définit les services nécessaires à l'environnement de tests, 
+selon sa configuration 
+
+compose.deploy.yaml 
+
+Définit les services nécessaires au déploiement de l'application 
+
+Sonia MILI  
+
+Page 3 
+
+ 
+Le fichier pom.xml est particulièrement important car c'est lui qui permet à Maven de savoir : 
+
+comment construire notre application Java 
+
+• 
+•  quelle version de Java utiliser 
+•  quelles bibliothèques télécharger 
+• 
+• 
+• 
+•  comment produire l’artefact : le fichier .jar 
+
+comment exécuter les tests unitaires 
+comment exécuter les tests d'intégration 
+comment exécuter les tests fonctionnels Selenium 
+
+C'est donc lui qui décrit une grande partie du processus de build de notre application. 
+
+✓  Les fichiers liés à Jenkins et à la sécurité 
+
+Fichier  
+
+Rôle  
+
+Jenkinsfile 
+
+Définit les étapes du pipeline CI/CD 
+
+.gitleaks.toml 
+
+Configure les règles de détection de secrets avec Gitleaks 
+
+.gitignore 
+
+Indique à Git quels fichiers et répertoires ne doivent pas 
+être suivis 
+
+.dockerignore 
+
+Indique à Docker quels fichiers exclure du contexte de 
+construction de l'image 
+
+3.1  Installation de l’environnement de l’application  
+
+Pour compiler, exécuter et tester l’application Task Management Java fournie dans le cadre de ce TP, 
+l’environnement de développement doit présenter les outils suivants :  
+
+✓  Java Development Kit (JDK 21) : nécessaire pour développer et compiler les 
+applications  Java.  Il  fournit  le  compilateur  Java  (javac)  et  la  machine 
+virtuelle Java (JVM). 
+
+❖  javac est le compilateur : il transforme le code source Java en Bytecode    
+
+Bytecode    
+
+❖  La JVM  est un environnement d’exécution : elle exécute le Bytecode Java 
+
+pour faire fonctionner l’application  
+
+Sonia MILI  
+
+Page 4 
+
+ 
+ 
+ 
+✓  Apache  Maven  :  outil  de  gestion  et  d'automatisation  du  processus  de 
+construction  (Build).  Il  permet  de  gérer  les  dépendances,  compiler  le  code 
+source, exécuter les tests et générer le fichier exécutable JAR. 
+
+javac est un compilateur,  
+
+     alors que  
+
+Maven est un outil de Build Management.  
+
+  Maven  utilise  le  compilateur  javac  pour  compiler  le 
+code, mais son rôle est beaucoup plus large : 
+
+ Maven  gère les dépendances,  les  tests,  le  packaging  et  le 
+cycle de vie de la construction de l'application. 
+
+✓  PostgreSQL: système de gestion de bases de données relationnelles (SGBDR) 
+
+utilisé pour stocker et gérer les données de l'application. 
+
+✓  Git : outil de gestion de versions permettant de suivre les modifications du code 
+
+source et de collaborer sur le projet. 
+
+✓  Docker Desktop et Docker Compose : nécessaires pour construire et exécuter 
+
+les conteneurs de l'application et de sa base de données. 
+
+✓  Un  environnement  de  développement  intégré  (IDE),  tel  que  Visual  Studio 
+Code recommandé pour faciliter l'écriture du code, la configuration du projet, le 
+débogage et l'exécution de l'application. 
+
+A partir du terminal de VS code, ouvrir le PowerShell :  
+
+◼  Vérifier que Java est installé  
+
+java -version 
+
+Sonia MILI  
+
+Page 5 
+
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+◼  Vérifier que le compilateur Java : javac est bien installé. Il est nécessaire pour transformer 
+
+le code source java (.java) en bytecode Java (.class)   
+
+javac -version 
+
+Si Java, JVM  et/ou javac ne sont pas installés sur votre, il suffit d’installer le JDK 
+(Java Development Kit) :  le JDK contient javac  et la JVM.   
+
+https://adoptium.net/fr/temurin/releases     →  choisir  JDK21-LTS  
+
+◼  Ajouter le chemin de Java aux variables d’environnement  
+
+Dans Windows : 
+
+1.  Recherche Modifier les variables d'environnement système. 
+2.  Clique sur Variables d'environnement. 
+3.  Dans la section Variables système, clique sur Nouvelle. 
+
+Dans les variables système, configurer PATH :  
+
+4.  Sélectionne Path. 
+1.  Clique sur Modifier. 
+2.  Ajouter une nouvelle ligne :  %JAVA_HOME%\bin 
+3.  Valider  
+
+Dans le PowerShell de VS code, lancez :  echo $env:JAVA_HOME 
+
+◼ Installer Maven sous Windows 
+
+On va commencer par installer Maven sur votre machine Windows pour pouvoir faire le 
+Build et tester l’application Java localement avant de l’envoyer sur GitHub et laisser Jenkins 
+exécuter le pipeline CI/CD 
+Maven s'installe en téléchargeant une archive ZIP, puis en la décompressant et en configurant 
+les variables d'environnements adéquates  
+
+- Accéder au site officiel de Maven    https://maven.apache.org/ 
+
+- Télécharger   apache-maven-3.9.16-bin.zip  →  extraire Tout → Déplace le dossier obtenu 
+vers C:\Program Files\Apache\ 
+
+- vous devez obtenir l’arborescence suivante :  
+
+Sonia MILI  
+
+Page 6 
+
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+✓  Installer les variables d’environnement nécessaires 
+
+Dans Windows : 
+
+1.  Recherche Modifier les variables d'environnement système. 
+
+2.  Clique sur Variables d'environnement. 
+
+3.  Dans Variables système, clique sur Nouveau et crée : 
+
+Ensuite : 
+
+1.  Sélectionne Path dans Variables système. 
+
+2.  Clique sur Modifier. 
+
+3.  Clique sur Nouveau. 
+
+4.  Ajoute :    %MAVEN_HOME%\bin 
+
+5.  Valide toutes les fenêtres. 
+
+✓  Vérifier l’installation 
+
+Fermer PowerShell et ouvrir un nouveau terminal PowerShell à partir de VS code.  
+
+     Exécute :   mvn -version 
+
+3.2  Vérification et exécution de l’application  
+
+1.Nettoyer les fichiers générés lors des précédentes compilations et constructions du 
+projet Maven      mvn clean  
+
+Dans  un  projet  Maven,  les  fichiers  générés  sont  généralement  stockés  dans  le  répertoire 
+target/. Pour supprimer le répertoire target/ et son contenu, lancer :  mvn clean    
+
+2.Compiler le code source Java      mvn compile 
+
+   lecture du fichier pom.xml : récupère la configuration, les dépendances et les plugins 
+
+nécessaires  
+
+  Résolution  des  dépendances :  vérifier  que  les  bibliothèques  nécessaires  à  la 
+
+compilation sont disponibles sinon les télécharger 
+
+  Génération des fichiers  .class 
+
+Sonia MILI  
+
+Page 7 
+
+ 
+         
+ 
+ 
+Dans le Dossier de votre projet, le résultat de la compilation est sauvegardé dans un 
+nouveau répertoire  target/  
+
+3. Exécuter les tests unitaires et vérifier le comportement du code   mvn test 
+
+  Les sept tests de TaskServiceTest doivent être exécutés. 
+
+  Les rapports d'exécution des tests seront disponibles dans :  target/surefire-reports/ 
+
+4. Exécuter les tests d’intégration  
+
+Il faut d'abord Démarrer Docker Desktop, puis exécuter :    mvn verify 
+
+  Testcontainers téléchargera et démarrera PostgreSQL 16 dans un conteneur Docker si 
+
+l'image n'est pas déjà disponible. 
+
+  Les résultats Failsafe seront enregistrés dans :  target/failsafe-reports/ 
+  L’artefact  .jar   est généré  dans le dossier target 
+
+5.Visualiser l’application et sa base de données correspondante   
+
+Il  ne  suffit  pas  de  vérifier  uniquement  que  le  code  fonctionne.    Il  faudra  aussi  vérifier  que 
+l’application fonctionne correctement du point de vue de l’utilisateur.  
+
+Selenium est un framework open source permettant d'automatiser les navigateurs Web pour tester les 
+applications Web. On pourra alors écrire un programme qui simule les actions d’un utilisateur réel. 
+
+Pour tester l’application, il faut que la base de données PostgreSQL soit crée et accessible.  
+
+Vous disposez du fichier compose.yaml.  
+
+Lancez  la  commande  suivante  pour  démarrer  seulement  le  service  database  sans  démarrer 
+l’application Java ni Selenium                (il faut que docker compose soit en cours d’exécution) 
+
+    docker compose up -d database 
+
+   Vérifier qu’un conteneur nommé task-database est crée.       (Utiliser   docker ps)  
+
+Vérifions la base de données :     docker exec -it task-database psql -U taskuser -d tasksdb 
+
+Elle ouvre le terminal interactif PostgreSQL dans le conteneur.   
+
+On doit obtenir l’invite suivant:    tasksdb=#    
+
+Dans le terminal interactif, tapez la commande   \conninfo   pour afficher les informations de 
+connexion.             (tapez  \q       pour quitter    PostgreSQL ) .  
+
+On devra avoir un résultat similaire :  
+
+Sonia MILI  
+
+Page 8 
+
+ 
+ 
+ 
+ 
+◼  Lancement de l’application Java 
+
+Nous allons maintenant démarrer Spring Boot directement depuis Windows, en utilisant Maven.  
+
+Quitter PostgreSQL :     \q 
+
+Assurez-vous que la base de données PostgreSQL est accessible depuis Windows.  
+
+Le port 5432 du conteneur est maintenant accessible depuis Windows via localhost:5432 
+
+◼  Ouvrons l’application  
+
+-  Démarrer notre application Spring Boot avec Maven 
+
+mvn spring-boot:run "-Dspring-boot.run.arguments=--server.port=8082" 
+
+-  Ouvrir l’application dans le navigateur, tapez l’URL suivant :   http://localhost:8082/    
+
+Vous aurez alors l’affichage suivant :    
+
+◼  Vérification de la base de données 
+
+On peut visualiser le contenu de la base de données PostgreSQL dans une interface graphique, 
+depuis le navigateur en utilisant l’outil pgAdmin 4.  
+
+Étape 1 — Installer et démarrer pgAdmin avec Docker   
+•  On a déjà ajouté dans le fichier docker-compose un conteneur pgAdmin  
+•  On a assuré que tous les conteneurs communiquent ensemble via un même network.  
+•  Lancer     docker compose up -d --build 
+
+Étape 2 — Ouvrir pgAdmin 
+
+Quand le conteneur est démarré, ouvrez votre navigateur à cette adresse :  http://localhost:5050 
+
+Utiliser :    email= admin@example.com 
+
+                  Mot de passe : AdminTP2026! 
+
+Sonia MILI  
+
+Page 9 
+
+ 
+ 
+ 
+ 
+ 
+ 
+Une fois connectée, il faut enregistrer le serveur PostgreSQL dans pgAdmin. 
+
+Dans pgAdmin : 
+
+1.  Clic droit sur Servers. 
+2.  Sélectionne Register → Server. 
+3.  Onglet General : indique PostgreSQL TP Jenkins. 
+4.  Onglet Connection : renseigne les paramètres suivants. 
+
+On pourra développer l'arborescence : 
+
+Développez Tables   → tasks    → clic droit  → Afficher/Editer les données → toutes les lignes  
+
+Vous aurez le résultat suivant affichant les données de la base de données.  
+
+Sonia MILI  
+
+Page 10 
+
+ 
+ 
+ 
+ 
+6.Tester l’application avec Selenium  
+
+On se propose de lancer les tests automatisés Selenium à travers Maven, en utilisant 
+un profil Maven nommé ui-tests. 
+
+La commande est la suivante :  
+mvn -Pui-tests verify "-Dselenium.remote-
+url=http://localhost:4444" "-Dapp.base-url=http://app:8080" 
+
+Analyse de la commande :   
+
+Explication :  
+
+◼  Dans notre compose.yaml, nous avons : 
+
+Ainsi ,  
+
+•  Selenium écoute sur le port 4444 dans son conteneur. 
+•  Ce port est publié sur le port 4444 de Windows. 
+  L’adresse de Selenium est   :  http://localhost:4444 
+
+◼  Concernant notre application, Dans notre compose.yaml, nous avons : 
+
+Ainsi,  
+
+•  L'application écoute sur le port 8080 dans son conteneur Docker,  
+•  Docker publie ce service sur le port 8082 de Windows. 
+
+Sonia MILI  
+
+Page 11 
+
+ 
+ 
+ 
+ 
+ 
+   
+ 
+ 
+    
+ 
+Mais notre test utilise :  
+
+Le navigateur Chrome est donc exécuté dans le conteneur Selenium. 
+
+Il faut lui indiquer une adresse accessible depuis ce conteneur :  http://app:8080 
+
+un principe fondamental de l'approche DevOps : avant d'automatiser un processus, il 
+faut d'abord s'assurer qu'il fonctionne correctement.  C’est pour cette raison qu’on a fait 
+tous les tests jusqu’à maintenant sans avoir développé le pipeline CI/CD.  
+
+4  Préparation du dépôt GitHub  
+
+◼  Lancer le suivi des versions sur le projet  « task_management »  
+
+cd  ‘chemin d’accès vers votre repertoire task management »  
+
+git init  
+
+◼  Renommer la branche principale : ancien nom= master, nouveau nom=main 
+
+git branch -M main 
+
+◼  Faire le premier commit  
+
+            git add   .       
+
+git commit -m "Initial commit: Spring Boot Task Management application" 
+
+◼  Ouvrir Github et créer un nouveau repository nommé : pipeline CI/CD avec Jenkins   (public)  
+
+◼  Faire le push du projet sur la branche main du repository Github  
+
+git remote add origin     URL de votre GitHub repository  
+
+git push -u  origin main 
+
+  Git va vous demander de s’authentifier pour autoriser l’accès à votre GitHub repository 
+
+◼  Dans le repository local, créer une nouvelle branche nommée  test_branch et y accéder  
+
+git switch -c test_branch 
+
+◼  Dans la branche test_branch , modifier le fichier Jenkinsfile en ajoutant en commentaire    
+
+// on va écrire le code du jenkinsfile pour définir le pipeline CI/CD  
+
+◼  Faire un commit :    
+
+git add jenkinsfile 
+
+git commit -m "changes in Jenkins file" 
+
+◼  envoyer le nouveau commit de la branche locale test_branch vers la branche distante 
+
+origin/test_branch 
+
+   git push -u   origin   test_branch 
+
+Sonia MILI  
+
+Page 12 
+
+ 
+ 
+ 
+ 
+  
+◼  Vérifier l’apparition de la nouvelle branche 
+
+ test_branch  dans GitHub 
+
+4.1  Architecture GitHub Visée 
+
+Les évènements Git à gérer sont les suivantes :  
+
+Evènement GitHub 
+
+Comportement Jenkins  
+
+Push sur test_branch 
+
+Déclenche le pipeline de cette branche 
+
+Création d'une PR vers main 
+
+Déclenche les tests de la PR 
+
+Nouveau push sur test_branch avec une PR 
+ouverte 
+
+Relance les tests de la PR 
+
+Sonia MILI  
+
+Page 13 
+
+ 
+ 
+ 
+ 
+ 
+ 
+Pour les Pull Requests, nous voulons deux validations : 
+
+1.  PR head : tester les modifications apportées par test_branch. 
+2.  PR merge : tester le résultat simulé de la fusion entre test_branch et main. 
+
+Ces validations sont très importantes car une modification peut fonctionner seule, mais provoquer 
+une erreur lorsqu'elle est intégrée au code de la branche main. 
+
+4.2  Protection de la Branche main sur GitHub  
+
+Nom descriptif de la règle  
+
+Le ruleset sera effectivement appliqué  
+
+Indique quels utilisateurs , équipes ou 
+applications peuvent contourner la règle de 
+protection ➔ personne ne peut contourner les 
+règles  
+
+Sonia MILI  
+
+Page 14 
+
+ 
+ 
+ 
+Sonia MILI  
+
+Page 15 
+
+ 
+ 
+          
+ 
+4.3  Création de Pull Request (PR)  
+
+Nous allons créer une Pull Request (PR) de test_branch vers main dans le dépôt GitHub. 
+
+L'objectif est de proposer l'intégration des modifications de test_branch dans main, sans 
+effectuer directement un push sur main. 
+
+Il faut choisir la 
+branche  à fusionner   
+
+ ➔ « test_branch »  
+
+Il faut vérifier impérativement les deux champs : 
+
+Champ GitHub 
+base 
+compare 
+
+          Valeur 
+           main 
+         test_branch 
+
+  Cela signifie : intégrer les modifications de test_branch dans  main. 
+
+Sonia MILI  
+
+Page 16 
+
+ 
+ 
+la Pull Request est avec le statut Open 
+
+La PR test_branch → main est créée et attend maintenant d'être examinée et 
+fusionnée. 
+
+Nous allons maintenant préparer son intégration avec Jenkins. 
+
+Sonia MILI  
+
+Page 17 
+
+ 
+ 
+ 
+ 
+ 
+5  Mise en place du Jenkins Controller, Jenkins Agents et du 
+
+Multi-branch CI/CD pipeline  
+
+L’architecture qu’on se propose de mettre en place est comme suit :  
+
+GitHub doit pouvoir joindre Jenkins.  
+
+Si Jenkins fonctionne uniquement sur localhost:port, 
+GitHub ne peut pas lui envoyer directement un webhook. 
+
+   Nous devrons donc mettre en place une URL publique 
+
+HTTPS, par exemple avec ngrok. 
+
+Pour  la  mise  en  place  de  Jenkins,  on  va  créer  un  fichier  Docker  Compose  indépendant  pour 
+Jenkins, et on conservera le compose.yaml actuel pour l'application Spring Boot. 
+
+C'est une meilleure organisation pour notre TP DevOps, car nous avons deux infrastructures qui ont 
+des rôles différents : 
+
+• 
+
+• 
+
+Infrastructure applicative : PostgreSQL, pgAdmin, Spring Boot et Selenium. 
+
+Infrastructure CI/CD : Jenkins Controller et ses Agents. 
+
+Cela permet de démarrer, arrêter, mettre à jour ou reconstruire Jenkins sans toucher aux conteneurs de 
+l'application et à sa base de données. 
+
+les Agents devront pouvoir communiquer avec le Controller, mais aussi, lorsque nécessaire, avec 
+l'application et Selenium. Nous allons donc organiser les réseaux Docker en conséquence. 
+
+Sonia MILI  
+
+Page 18 
+
+ 
+                  
+ 
+                                
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+5.1  Lancement du controller Jenkins  
+
+Dans cette première partie, on lancera le Controller Jenkins . 
+
+Les fichiers à utiliser sont dans le dossier     « \task-management\JENKINS »  
+
+Lancez la commande :       docker compose -f compose_jenkins.yaml up -d   
+
+Vérifier son démarrage :   docker ps  
+
+Sonia MILI  
+
+Page 19 
+
+ 
+ 
+ 
+

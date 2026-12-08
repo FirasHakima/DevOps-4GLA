@@ -1,0 +1,359 @@
+================================================================================
+TP4 - PIPELINE CI/CD AVEC JENKINS (Application Java / Spring Boot)
+================================================================================
+Fichier : SETUP_STEP_BY_STEP.txt
+But : Liste de toutes les commandes a executer etape par etape avec le professeur.
+================================================================================
+
+REPERTOIRE DE TRAVAIL : C:\Users\asus\Desktop\task-management-student_VF
+Ouvrir ce dossier dans VS Code, puis ouvrir un terminal PowerShell dedans.
+
+================================================================================
+ETAPE 0 - VERIFIER L'ENVIRONNEMENT LOCAL (Windows)
+================================================================================
+
+0.1 Verifier Java (JDK 21 requis)
+----------------------------------
+java -version
+javac -version
+
+-> Si non installe : telecharger JDK 21 LTS sur https://adoptium.net/fr/temurin/releases
+-> Ajouter JAVA_HOME et %JAVA_HOME%\bin au PATH Windows
+-> Dans un NOUVEAU terminal PowerShell : echo $env:JAVA_HOME
+
+0.2 Verifier Maven (3.9.16 recommande)
+---------------------------------------
+mvn -version
+
+-> Si non installe :
+   - Telecharger apache-maven-3.9.16-bin.zip sur https://maven.apache.org/
+   - Extraire vers C:\Program Files\Apache\
+   - Creer variable systeme MAVEN_HOME = C:\Program Files\Apache\apache-maven-3.9.16
+   - Ajouter %MAVEN_HOME%\bin au PATH
+   - Dans un NOUVEAU terminal : mvn -version
+
+0.3 Verifier Git
+-----------------
+git --version
+
+0.4 Verifier Docker Desktop
+---------------------------
+docker --version
+docker compose version
+
+-> Lancer Docker Desktop et attendre que le petit bonhomme Docker soit vert.
+
+================================================================================
+ETAPE 1 - TESTER L'APPLICATION JAVA EN LOCAL (AVANT JENKINS)
+================================================================================
+
+Se placer dans le dossier du projet :
+cd C:\Users\asus\Desktop\task-management-student_VF
+
+1.1 Nettoyer le projet Maven
+-----------------------------
+mvn clean
+
+1.2 Compiler le code source Java
+---------------------------------
+mvn compile
+
+-> Le dossier target/ doit apparaitre avec les fichiers .class
+
+1.3 Executer les tests unitaires (JUnit)
+-----------------------------------------
+mvn test
+
+-> 7 tests de TaskServiceTest doivent passer.
+-> Rapports dans target/surefire-reports/
+
+1.4 Executer les tests d'integration (Testcontainers + PostgreSQL dans Docker)
+-------------------------------------------------------------------------------
+mvn verify
+
+-> Testcontainers demarre PostgreSQL 16 dans un conteneur Docker.
+-> Rapports dans target/failsafe-reports/
+-> L'artefact .jar est genere dans target/
+
+1.5 Demarrer la base de donnees PostgreSQL seule avec Docker Compose
+---------------------------------------------------------------------
+docker compose up -d database
+
+-> Verifier le conteneur : docker ps (doit afficher task-database)
+-> Se connecter : docker exec -it task-database psql -U taskuser -d tasksdb
+   Taper \conninfo puis \q pour quitter
+
+1.6 Lancer l'application Spring Boot en local (port 8082)
+---------------------------------------------------------
+mvn spring-boot:run "-Dspring-boot.run.arguments=--server.port=8082"
+
+-> Ouvrir le navigateur sur : http://localhost:8082/
+-> L'arret : Ctrl + C dans le terminal
+
+1.7 (Optionnel) pgAdmin pour visualiser la base de donnees
+----------------------------------------------------------
+docker compose up -d --build
+
+-> Ouvrir : http://localhost:5050
+-> Email : admin@example.com | Mot de passe : AdminTP2026!
+-> Enregistrer le serveur PostgreSQL : localhost:5432, user taskuser, db tasksdb
+
+1.8 Tests fonctionnels Selenium (profil ui-tests)
+-------------------------------------------------
+mvn -Pui-tests verify "-Dselenium.remote-url=http://localhost:4444" "-Dapp.base-url=http://app:8080"
+
+================================================================================
+ETAPE 2 - PREPARER LE DEPOT GITHUB
+================================================================================
+
+2.1 Initialiser Git dans le dossier du projet
+-----------------------------------------------
+cd C:\Users\asus\Desktop\task-management-student_VF
+git init
+
+2.2 Renommer la branche principale en main
+-------------------------------------------
+git branch -M main
+
+2.3 Premier commit
+------------------
+git add .
+git commit -m "Initial commit: Spring Boot Task Management application"
+
+2.4 Creer un repository sur GitHub
+-----------------------------------
+- Aller sur github.com
+- Creer un nouveau repository public nomme : pipeline CI/CD avec Jenkins
+- Ne PAS cocher "Add a README file" (le projet existe deja localement)
+
+2.5 Lier le depot local a GitHub et pousser sur main
+-----------------------------------------------------
+git remote add origin https://github.com/VOTRE_USER/VOTRE_REPO.git
+git push -u origin main
+
+-> Git va demander une authentification (Personal Access Token ou navigateur)
+
+2.6 Creer une branche test_branch
+----------------------------------
+git switch -c test_branch
+
+2.7 Modifier le Jenkinsfile (ajouter un commentaire)
+-----------------------------------------------------
+Ouvrir Jenkinsfile et ajouter quelque part :
+  // on va ecrire le code du jenkinsfile pour definir le pipeline CI/CD
+
+2.8 Commit et push sur test_branch
+-----------------------------------
+git add Jenkinsfile
+git commit -m "changes in Jenkins file"
+git push -u origin test_branch
+
+2.9 Verifier sur GitHub que la branche test_branch apparait
+
+2.10 Creer une Pull Request test_branch -> main
+-----------------------------------------------
+- Sur GitHub, aller dans "Pull requests" -> "New pull request"
+- base : main
+- compare : test_branch
+- Creer la Pull Request
+-> La PR est maintenant "Open" et attend d'etre examinee
+
+================================================================================
+ETAPE 3 - PROTECTION DE LA BRANCHE main SUR GITHUB (facultatif mais recommande)
+================================================================================
+
+3.1 Sur GitHub : Settings du repository -> Branches -> Branch protection rules
+3.2 Ajouter une rule pour la branche main
+3.3 Exiger les status checks avant fusion (les checks Jenkins apparaitront plus tard)
+3.4 Personne ne peut contourner les regles
+
+================================================================================
+ETAPE 4 - INSTALLER JENKINS CONTROLLER + AGENT JAVA (Docker Compose)
+================================================================================
+
+Les fichiers se trouvent dans le sous-dossier JENKINS/
+
+4.1 Creer le reseau Docker partage (necessaire pour le pipeline)
+-----------------------------------------------------------------
+docker network create ci-network
+
+4.2 Lancer le Controller Jenkins
+---------------------------------
+cd C:\Users\asus\Desktop\task-management-student_VF\JENKINS
+docker compose -f compose_jenkins.yaml up -d
+
+-> Verifier : docker ps
+-> Jenkins Controller est sur : http://localhost:8081
+
+4.3 Ouvrir Jenkins dans le navigateur
+--------------------------------------
+http://localhost:8081
+
+-> Premier lancement : Jenkins demande un mot de passe administrateur initial.
+   Le recuperer avec :
+     docker exec jenkins-controller cat /var/jenkins_home/secrets/initialAdminPassword
+
+-> Saisir ce mot de passe, puis installer les plugins suggeres
+-> Creer un utilisateur administrateur
+
+4.4 Lancer l'Agent Java / Maven
+--------------------------------
+Dans le dossier JENKINS/ :
+docker compose -f compose_jenkins.yaml --profile agents up -d agent-java
+
+-> Verifier : docker ps (doit afficher jenkins-agent-java)
+
+4.5 Recuperer le secret de l'agent pour le connecter au Controller
+-------------------------------------------------------------------
+Dans Jenkins (UI) :
+- Manage Jenkins -> Nodes -> (creer un node) ou
+- Manage Jenkins -> Security -> ... (selon version)
+OU plus simplement : lancer l'agent, il affiche dans ses logs la commande avec le secret.
+   docker logs jenkins-agent-java
+
+-> Copier la commande JNLP avec le secret et l'executer si necessaire,
+   ou configurer l'agent dans Jenkins via l'interface "Manage Nodes".
+
+================================================================================
+ETAPE 5 - CONFIGURER LE WEBHOOK GITHUB -> JENKINS (ngrok pour URL publique)
+================================================================================
+
+Le Controller Jenkins est en local (localhost:8081). GitHub ne peut pas l'atteindre directement.
+Il faut une URL publique HTTPS, par exemple avec ngrok.
+
+5.1 Installer ngrok
+--------------------
+- Telecharger ngrok sur https://ngrok.com/
+- Se connecter : ngrok config add-authtoken VOTRE_TOKEN
+
+5.2 Demarrer un tunnel vers Jenkins
+------------------------------------
+ngrok http 8081
+
+-> ngrok donne une URL publique, ex : https://abc123.ngrok-free.app
+
+5.3 Configurer le Webhook dans GitHub
+--------------------------------------
+- Sur GitHub : repository -> Settings -> Webhooks -> Add webhook
+- Payload URL : https://VOTRE_URL_NGROK.githubapp.com/github-webhook/
+  (ou simplement l'URL ngrok + /github-webhook/)
+- Content type : application/json
+- Secret : (optionnel, laisser vide pour le TP)
+- Evenements : Selectionner "Push" et "Pull requests"
+- Ajouter le webhook
+
+-> Tester : GitHub envoie un "ping", Jenkins doit recevoir l'evenement.
+
+================================================================================
+ETAPE 6 - CREER LE JOB PIPELINE DANS JENKINS
+================================================================================
+
+6.1 Dans Jenkins UI : New Item
+-------------------------------
+- Nom : task-management-pipeline
+- Type : Pipeline
+- OK
+
+6.2 Configuration du Pipeline
+------------------------------
+- Definition : Pipeline script from SCM
+- SCM : Git
+- Repository URL : https://github.com/VOTRE_USER/VOTRE_REPO.git
+- Branches to build : */main (et */test_branch si multibranche)
+- Script Path : Jenkinsfile
+- Enregistrer
+
+6.3 Lancer le premier build manuellement
+-----------------------------------------
+- Cliquer sur "Build Now"
+- Verifier dans l'onglet "Console Output" le deroulement des etapes :
+  Checkout -> Secret scan (Gitleaks) -> Unit tests -> Integration tests ->
+  SonarQube -> Functional tests -> Docker image -> Trivy scan -> Publish -> Deploy -> OWASP ZAP
+
+================================================================================
+ETAPE 7 - DECLENCHER LE PIPELINE VIA GITHUB (Push / Pull Request)
+================================================================================
+
+7.1 Faire un petit changement dans le code Java
+------------------------------------------------
+- Ouvrir un fichier source dans src/main/java/tn/isitcom/devops/
+- Ajouter un commentaire ou modifier une ligne
+- git add .
+- git commit -m "test modification pour declencher le pipeline"
+- git push origin test_branch
+
+-> GitHub envoie un webhook -> Jenkins declenche le pipeline sur test_branch
+
+7.2 Mettre a jour la Pull Request (nouveau push sur test_branch)
+-----------------------------------------------------------------
+- git push origin test_branch
+-> La PR est relancee et Jenkins re-execute les tests de la PR
+
+7.3 Fusionner la PR dans main (une fois les tests verts)
+---------------------------------------------------------
+- Sur GitHub, merger la Pull Request test_branch -> main
+-> Le pipeline sur main se lance (build, Docker image, Trivy, Deploy, OWASP ZAP)
+
+================================================================================
+ETAPE 8 - OUTILS DE SECURITE ET QUALITE (dans le pipeline)
+================================================================================
+
+8.1 Gitleaks (scan de secrets) - stade "Secret scan"
+-----------------------------------------------------
+Image : zricethezav/gitleaks:latest
+Config : .gitleaks.toml
+
+8.2 SonarQube (qualite du code) - stade "SonarQube"
+-----------------------------------------------------
+Necessite SONAR_HOST_URL et SONAR_TOKEN en variables d'environnement Jenkins
+
+8.3 Trivy (scan image Docker) - stade "Trivy scan"
+---------------------------------------------------
+Image : aquasec/trivy:latest
+Severite : HIGH, CRITICAL
+
+8.4 OWASP ZAP (test dynamique) - stade "OWASP ZAP"
+---------------------------------------------------
+Image : ghcr.io/zaproxy/zaproxy:stable
+Cible : http://task-app:8080
+
+================================================================================
+COMMANDES UTILES DE DEPANNAGE
+================================================================================
+
+Voir les conteneurs en cours :
+    docker ps
+
+Arreter tout le compose applicatif :
+    docker compose down
+
+Arreter Jenkins :
+    cd JENKINS
+    docker compose -f compose_jenkins.yaml down
+
+Voir les logs d'un conteneur :
+    docker logs <nom_conteneur>
+
+Executer une commande dans un conteneur :
+    docker exec -it <nom_conteneur> sh
+
+Supprimer un reseau Docker :
+    docker network rm ci-network
+
+Recuperer le mot de passe initial Jenkins :
+    docker exec jenkins-controller cat /var/jenkins_home/secrets/initialAdminPassword
+
+================================================================================
+RESUME DES PORTS UTILISES
+================================================================================
+
+Jenkins Controller      : http://localhost:8081
+Application Spring Boot : http://localhost:8082  (en local) / 8080 (dans Docker)
+pgAdmin                 : http://localhost:5050
+PostgreSQL              : localhost:5432
+Selenium                : http://localhost:4444
+ngrok (tunnel public)   : URL donnee par ngrok (ex: https://xxx.ngrok-free.app)
+
+================================================================================
+FIN DU FICHIER SETUP_STEP_BY_STEP.txt
+================================================================================

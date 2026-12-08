@@ -1,0 +1,43 @@
+# SETUP COMMANDS - TP4 CI/CD Jenkins
+
+## 1. Test app localement
+mvn clean compile test verify
+
+## 2. Démarrer BD + app (Docker)
+docker compose up -d database
+mvn spring-boot:run -Dspring-boot.run.arguments=--server.port=8082
+
+## 3. Git + GitHub
+git init && git branch -M main
+git add . && git commit -m "init"
+git remote add origin https://github.com/VOTRE_USER/VOTRE_REPO.git
+git push -u origin main
+git switch -c test_branch
+# modifier Jenkinsfile (ajouter commentaire)
+git add Jenkinsfile && git commit -m "changes in Jenkins file"
+git push -u origin test_branch
+# Créer PR test_branch → main sur GitHub
+
+## 4. Jenkins + Agent (dans dossier JENKINS/)
+docker network create ci-network
+docker compose -f compose_jenkins.yaml up -d
+docker compose -f compose_jenkins.yaml --profile agents up -d agent-java
+
+# Jenkins sur http://localhost:8081
+# Mot de passe admin : docker exec jenkins-controller cat /var/jenkins_home/secrets/initialAdminPassword
+
+## 5. ngrok (tunnel public pour webhook GitHub)
+ngrok http 8081
+# Copier URL https://xxx.ngrok-free.app
+# GitHub Settings → Webhooks → Add: URL + /github-webhook/
+# Events: Push, Pull requests
+
+## 6. Créer job Pipeline dans Jenkins
+# New Item → Pipeline → Pipeline script from SCM
+# Repo URL + Branches: */main */test_branch
+# Script Path: Jenkinsfile
+
+## 7. Lancer / tester
+# Build Now dans Jenkins
+# Push sur test_branch → déclenche pipeline
+# Merge PR → lance pipeline sur main
