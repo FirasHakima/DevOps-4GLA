@@ -1,3 +1,4 @@
+// on va ecrire le code du jenkinsfile pour definir le pipeline CI/CD
 pipeline {
     agent { label 'agent-java' }
 
